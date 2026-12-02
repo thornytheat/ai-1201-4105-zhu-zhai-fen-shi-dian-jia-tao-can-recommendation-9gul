@@ -126,6 +126,7 @@ class MeterOfferEdition:
     postings: dict[str, dict[str, int]]
     authority: dict[str, dict] = field(repr=False)
     live_settings: dict = field(default_factory=dict, repr=False)
+    trial_keys: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

@@ -3,22 +3,25 @@ from pathlib import Path
 
 from .contracts import MeterDailyDemand, decode
 from .tariff_ledger.service import MeterOfferRegister
+from .tariff_ledger.trial_evidence import compare_trial_rows
 from .load_requirements.service import parse_tariff_query, review_estimate_dictionary
 from .meter_offer_index.service import index_meter_offer, retrieve_meter_offers
-from .service_qualification.service import screen_meter_offers, visible_meter_offers 
-from .interval_usage.service import context_for_meter_offers 
+from .service_qualification.service import screen_meter_offers, visible_meter_offers
+from .interval_usage.service import context_for_meter_offers
 from .cost_frontier.service import order_tariff_matches
 from .household_advice.service import write_household_advice
 
 TITLE = '住宅分时电价套餐推荐'
 PACKAGE = 'meter_choice'
 TARIFF_LOOKUP = '/api/tariffs/recommend'
-TARIFF_EXPOSURE_ENABLED = False
+TARIFF_EXPOSURE_ENABLED = True
 
 
 class MeterOfferDesk:
     def __init__(self, path):
-        self.tariff_registry = MeterOfferRegister(path, index_meter_offer, retire_meter_offer_withdrawals=False, validate=check_tariff_publication)
+        self.tariff_registry = MeterOfferRegister(
+            path, index_meter_offer, retire_meter_offer_withdrawals=False,
+            validate=check_tariff_publication, build_exposure_evidence=compare_trial_rows)
 
     def health(self):
         tariff_edition_id = self.tariff_registry.current_tariff()

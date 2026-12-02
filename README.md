@@ -27,7 +27,9 @@ curl -sf http://127.0.0.1:18204/api/tariffs/recommend \
   -H 'Content-Type: application/json' --data-binary @sample_data/request.json
 ```
 
-`seed`、`request`、`publish`、`rollback`、`health`、`routes`、`serve` 可通过 `python3 -m meter_choice --help` 查看。`--db` 指定持久化位置，默认 `var/catalog.json`。Compose 数据存放在命名卷中，重建服务容器后仍有效。支持具备 pytest 的环境直接执行 `pytest -q`。
+`seed`、`request`、`publish`、`rollback`、`exposure`、`health`、`routes`、`serve` 可通过 `python3 -m meter_choice --help` 查看。`--db` 指定持久化位置，默认 `var/catalog.json`。Compose 数据存放在命名卷中，重建服务容器后仍有效。支持具备 pytest 的环境直接执行 `pytest -q`。
+
+新电价走试发对照单：`exposure sample_data/exposure_docket.json` 建单后，试算档位在放行前不会出现在住户推荐里；再用 `exposure sample_data/exposure_release.json` 凭单原子放行。两版用电样本不一致的档位不会凭省费结论放行，建单后若目录换版，旧单放行返回 409。详见 [实际演练步骤](docs/OPERATIONS.md)。
 
 ## 使用说明
 

@@ -1,0 +1,61 @@
+{
+  "base": 1,
+  "operation_id": "night-trial-docket",
+  "at": 1796100000,
+  "approved": [
+    "overnight-shift"
+  ],
+  "trial": [
+    {
+      "account_review_days": 4.0,
+      "allows_switch": true,
+      "area": "smart",
+      "commitment_days": 60,
+      "contract_capacity": 120,
+      "daily_offpeak_hours": 8.0,
+      "default_walk_m": 145,
+      "demand_band_kw": 16.0,
+      "fixed_fee": 5,
+      "id": "overnight-shift",
+      "location": [
+        125,
+        35
+      ],
+      "meter_offer_facets": [
+        "time of use",
+        "accessible",
+        "walk-up"
+      ],
+      "meter_offer_group": "central-series",
+      "meter_offer_live_from": 1796013600,
+      "meter_offer_live_until": 1796121600,
+      "meter_offer_publisher": "operations",
+      "meter_offer_terms": [
+        "time of use",
+        "tou"
+      ],
+      "night_share_pct": 50.0,
+      "plan_change_batch": "readings-1",
+      "plan_change_updated_at": 1796099930,
+      "price_notice": "publisher-register",
+      "requires_interval_meter": true,
+      "residential": true,
+      "samples": [
+        {
+          "at": 1796099930,
+          "received_at": 1796099932,
+          "schema": 1,
+          "value": 36
+        }
+      ],
+      "service_contract": "meter_choice-office",
+      "supported_profiles": [
+        "basic",
+        "interval"
+      ],
+      "tariff_caption": "Time Of Use · 错峰夜用档",
+      "tariff_state": "open",
+      "usage_fee": 0.3
+    }
+  ]
+}

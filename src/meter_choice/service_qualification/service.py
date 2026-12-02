@@ -5,7 +5,14 @@ from .conditions import check_tariff_eligibility
 
 
 def visible_meter_offers(tariff_edition, tariff_query):
-    return tariff_edition.meter_offer_records, {}
+    # Trial prices on a pending docket must never reach household recommendations
+    # until the service adjudication releases the docket.
+    hidden = set(tariff_edition.trial_keys)
+    if not hidden:
+        return tariff_edition.meter_offer_records, {}
+    visible = tuple(record for record in tariff_edition.meter_offer_records if record['id'] not in hidden)
+    exclusions = {'trial-tier-withheld': len(tariff_edition.meter_offer_records) - len(visible)}
+    return visible, {key: count for key, count in exclusions.items() if count}
 
 
 def review_tariff_match(tariff_match, tariff_query, tariff_rules):

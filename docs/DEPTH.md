@@ -15,6 +15,7 @@
 | M5 分时段特征 | 分时段特征 | `/api/tariffs/recommend` | `src/meter_choice/interval_usage/contracts.py` `src/meter_choice/interval_usage/observations.py` `src/meter_choice/interval_usage/service.py` | `tests/test_interval_usage.py` |
 | M6 费用与锁定期比较 | 费用与锁定期比较 | `/api/tariffs/recommend` | `src/meter_choice/cost_frontier/contracts.py` `src/meter_choice/cost_frontier/selection.py` `src/meter_choice/cost_frontier/service.py` | `tests/test_cost_frontier.py` |
 | M7 估算建议 | 估算建议 | `/api/tariffs/recommend` | `src/meter_choice/household_advice/contracts.py` `src/meter_choice/household_advice/receipt.py` `src/meter_choice/household_advice/service.py` | `tests/test_household_advice.py` |
+| M8 试发对照单 | 新电价试算隔离与凭单放行 | `/api/exposures` | `src/meter_choice/tariff_ledger/exposure.py` `src/meter_choice/tariff_ledger/trial_evidence.py` `src/meter_choice/tariff_ledger/service.py` | `tests/test_exposure.py` |
 
 ## 边界条件与证据
 
@@ -27,3 +28,6 @@
 | TRAP-42 | 观察数据发生在请求以后 | 未来记录抬高线上值 | 观测和接收时间同时对齐 | `src/meter_choice/interval_usage/observations.py` | `tests/test_interval_usage.py::TestOperationalSignals::test_invalid_source_clock_is_excluded` |
 | TRAP-32 | 无效排序数值 | NaN 破坏顺序和 JSON | 在排序前拦截非有限值 | `src/meter_choice/cost_frontier/selection.py` | `tests/test_cost_frontier.py::TestLiveSelection::test_irrelevant_numeric_outlier_does_not_propagate` |
 | TRAP-19 | 异常发布中的业务前置条件 | 按正常流程继续下发项目 | 输出领域兜底或对应经核验的备用估算 | `src/meter_choice/household_advice/receipt.py` | `tests/test_household_advice.py::TestIssuedResult::test_malformed_input_yields_an_auditable_fallback` |
+| TRAP-71 | 试算新价在放行前泄漏到住户推荐 | 未发布档位出现在日常建议首位 | 待放行试发键随版本快照下传并在可见性层屏蔽 | `src/meter_choice/service_qualification/service.py` | `tests/test_exposure.py::TestExposureDocket::test_trial_price_is_withheld_from_household_recommendations` |
+| TRAP-72 | 两版用电样本不一致却凭省费结论放行 | 不划算的试算档位被推到首位 | 样本一致性闸口硬阻断，省费仅作参考 | `src/meter_choice/tariff_ledger/trial_evidence.py` | `tests/test_exposure.py::TestExposureDocket::test_conflicting_sample_versions_block_release_and_disallow_savings` |
+| TRAP-73 | 常规改价后旧对照单仍可放行 | 失效版本的试算档位覆盖新目录 | 对照单绑定 base，目录推进后放行返回 409 | `src/meter_choice/tariff_ledger/service.py` | `tests/test_exposure.py::TestExposureDocket::test_catalog_change_after_opening_voids_the_docket` |

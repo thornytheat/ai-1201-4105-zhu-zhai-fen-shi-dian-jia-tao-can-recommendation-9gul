@@ -10,8 +10,19 @@
 
 搜索尽量使用发布版与请求时刻确定的输入。相同请求标识携带不同内容或跨当前版本重放时返回 409。分页游标随目录版本失效。问答引用以 Unicode 字符位置切取原文。
 
+## 试发对照单（exposure）
+
+新电价先以试发对照单进入系统，凭单放行，放行前不进入住户推荐。
+
+- `POST /api/exposures` 建单时传 `base`、`operation_id`、整数 `at`、`trial`（候选新价行，每行带 `id`）和 `approved`（本次获准放行的档位 id，必须是 `trial` 的子集）。
+- 对照单逐档返回 `evidence`：`window_open`（在 `at` 时刻是否处于有效窗口）、`sample_consistent`/`sample_conflict`（同一档 live 与 trial 两版样本特征是否一致）、`projected_savings` 与 `savings_admissible`。省费金额只是参考信息；两版样本不一致时 `savings_admissible=false` 且不放行，省费结论永远不能作为放行凭据。
+- 放行请求只带 `base`、`operation_id`、`release`（已建对照单的 `operation_id`），不能追加对照单之外的档位。服务按“获准 × 窗口有效 × 样本一致”裁定放行范围，在同一个新版本里原子发布；过期或样本冲突的档位记入 `held`，留下次处理，不阻塞同批其他档位。
+- 对照单绑定建单时的 `base`。建单后若有常规改价或回滚推进了目录，旧单放行返回 409 `stale-exposure-base`，须重新建单。
+- 待放行对照单里的试算档位对 `/api/tariffs/recommend` 不可见（脱落原因 `trial-tier-withheld`），放行后才以新行版本进入推荐。推荐回执的 `release`、`live_release` 与每条 `row_version` 可对账本次实际生效的电价。
+- 写入与发布共用 `operation_id` 幂等：同标识同内容重放返回原结果；同标识不同内容返回 409。已放行对照单再次放行返回 409 `exposure-already-released`，未知对照单返回 404。
+
 ## 发布与查询状态
 
-持久化采用加锁、写入临时文件并同步后原子替换的 JSON。`base` 控制预期版本，`operation_id` 使写入可重试。`upsert` 写入完整行，`remove` 从目录中撤下，`ban` 是不可由回滚恢复的撤销。`settings` 是合并进版本配置的完整顶层字段集合。普通有效窗口统一使用左闭右开区间。`POST /api/rollbacks` 需要 `base`、`to` 与 `operation_id`，回滚生成新版本。
+持久化采用加锁、写入临时文件并同步后原子替换的 JSON。`base` 控制预期版本，`operation_id` 使写入可重试。`upsert` 写入完整行，`remove` 从目录中撤下，`ban` 是不可由回滚恢复的撤销。`settings` 是合并进版本配置的完整顶层字段集合。普通有效窗口统一使用左闭右开区间。`POST /api/rollbacks` 需要 `base`、`to` 与 `operation_id`，回滚生成新版本。试发对照单保存在同一状态文件的 `exposures` 集合中，随原子写入一起落盘。
 
-`GET /healthz` 返回就绪状态和版本。`GET /routes` 返回已启用接口。读取请求须用 `application/json`，变更通过环境变量配置的操作员凭据授权。成功为 200，校验错误包含 `error` 与 `message`，过期游标和状态冲突为 409。
+`GET /healthz` 返回就绪状态和版本。`GET /routes` 返回已启用接口。读取请求须用 `application/json`，变更通过环境变量配置的操作员凭据授权；`/api/exposures` 与发布、回滚同属操作员变更，读者令牌返回 403。成功为 200，校验错误包含 `error` 与 `message`，过期游标、状态冲突和失效对照单为 409，未知对照单为 404。

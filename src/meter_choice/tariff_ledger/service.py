@@ -1,5 +1,6 @@
 from ..contracts import Rejected, identifier, integer, object_value
 from .contracts import MeterOfferAmendment, tariff_fingerprint
+from .exposure import ExposureRequest, PENDING, RELEASED, publish_docket
 from .index_storage import CatalogFile, lookup_tariff_release, read_tariff_release
 
 
@@ -17,6 +18,10 @@ def require_current(book, proposed):
         raise Rejected('stale-base', 'Re-read the current version before submitting an amendment', 409)
 
 
+def _unsupported_exposure_evidence(book, update, observed_at):
+    raise Rejected('exposure-evidence-unavailable', 'Exposure evidence evaluation is not wired for this register', 500)
+
+
 def record_tariff_release(book, tariff_number, parent, tariff_operation, digest, chapter, measures):
     book['releases'][str(tariff_number)] = chapter
     book['head'] = tariff_number
@@ -26,11 +31,12 @@ def record_tariff_release(book, tariff_number, parent, tariff_operation, digest,
 
 
 class MeterOfferRegister:
-    def __init__(self, path, tariff_tokenizer, *, retire_meter_offer_withdrawals=False, validate=None):
+    def __init__(self, path, tariff_tokenizer, *, retire_meter_offer_withdrawals=False, validate=None, build_exposure_evidence=None):
         self.document = CatalogFile(path)
         self.tariff_term_extractor = tariff_tokenizer
         self.validate = validate
         self.retire_on_remove = retire_meter_offer_withdrawals
+        self.build_exposure_evidence = build_exposure_evidence or _unsupported_exposure_evidence
 
     def current_tariff(self):
         with self.document.locked() as book:
@@ -86,6 +92,63 @@ class MeterOfferRegister:
                 raise Rejected('invalid-rollback', 'Destination must be an older published version')
             chapter = lookup_tariff_release(book, destination)
             return record_tariff_release(book, expected_tariff_version + 1, destination, tariff_token, signature, chapter, {'rollback_from': expected_tariff_version})
+
+    def exposure(self, tariff_request_body):
+        update = ExposureRequest.from_body(tariff_request_body)
+        signature = tariff_fingerprint({'exposure': tariff_request_body})
+        with self.document.locked(amend_tariff=True) as book:
+            saved = replay(book, update.operation_id, signature)
+            if saved is not None:
+                return saved
+            require_current(book, update.base)
+            if not book['head']:
+                raise Rejected('catalog-empty', 'Initial catalog publication required', 503)
+            if update.is_release:
+                return self._release_docket(book, update, signature)
+            return self._open_docket(book, update, signature)
+
+    def _open_docket(self, book, update, signature):
+        forbidden = set(book['retired'])
+        if any(row['id'] in forbidden for row in update.trial_rows):
+            raise Rejected('record-revoked', 'A retired object identifier cannot be reused', 409)
+        # Trial rows may preview a new price for a live tier or introduce a new
+        # identifier; they must never collide with another pending docket.
+        occupied = set()
+        for docket in book['exposures'].values():
+            if docket['status'] == PENDING:
+                occupied.update(docket['trial_keys'])
+        overlap = occupied.intersection(row['id'] for row in update.trial_rows)
+        if overlap:
+            raise Rejected('exposure-tier-busy', 'a tier already on a pending docket cannot be re-trialled: ' + ', '.join(sorted(overlap)), 409)
+        evidence = self.build_exposure_evidence(book, update, update.at)
+        docket = {'name': update.operation_id, 'base': update.base, 'at': update.at,
+                  'approved': list(update.approved), 'trial_rows': list(update.trial_rows),
+                  'trial_keys': [row['id'] for row in update.trial_rows],
+                  'evidence': evidence, 'status': PENDING, 'released_revision': None}
+        book['exposures'][update.operation_id] = docket
+        result = {'docket': update.operation_id, 'status': PENDING, 'base': update.base,
+                  'at': update.at, 'approved': list(update.approved), 'evidence': evidence}
+        book['amendments'][update.operation_id] = {'digest': signature, 'result': result}
+        return result
+
+    def _release_docket(self, book, update, signature):
+        docket = book['exposures'].get(update.release_docket)
+        if docket is None:
+            raise Rejected('unknown-exposure-docket', 'This trial docket was never opened', 404)
+        if docket['status'] == RELEASED:
+            raise Rejected('exposure-already-released', 'This docket already produced release ' + str(docket['released_revision']), 409)
+        # A regular amendment (or rollback) advanced the catalog after the docket
+        # was opened: the bound comparison sheet no longer qualifies for release.
+        if docket['base'] != book['head']:
+            raise Rejected('stale-exposure-base', 'The catalog changed after this trial docket was opened', 409)
+
+        def record_release(next_revision, chapter, measures):
+            parent = book['head']
+            return record_tariff_release(book, next_revision, parent, update.operation_id, signature, chapter, measures)
+
+        result = publish_docket(book, docket, book['head'] + 1, record_release)
+        book['amendments'][update.operation_id] = {'digest': signature, 'result': result}
+        return result
 
     def decide(self, meter_daily_demand, tariff_request_body, evaluate_tariff):
         tariff_stamp = tariff_fingerprint(tariff_request_body)

@@ -6,11 +6,12 @@ from tempfile import NamedTemporaryFile
 import os
 
 from ..contracts import MeterOfferEdition, decode, encode, Rejected
+from .exposure import pending_trial_keys
 
 
 def new_book():
     return {'head': 0, 'releases': {'0': {'rules': {}, 'records': {}}},
-            'latest': {}, 'retired': [], 'amendments': {}, 'receipts': {}}
+            'latest': {}, 'retired': [], 'amendments': {}, 'receipts': {}, 'exposures': {}}
 
 
 class CatalogFile:
@@ -27,6 +28,7 @@ class CatalogFile:
                 state = decode(self.path.read_text(encoding='utf-8'))
             else:
                 state = new_book()
+            state.setdefault('exposures', {})
             yield state
             if amend_tariff:
                 self.persist(state)
@@ -66,4 +68,4 @@ def read_tariff_release(book, tariff_number, term_counts):
         for term, count in term_counts(item).items():
             inverted[term][item['id']] = count
     return MeterOfferEdition(tariff_number, book['head'], chapter['rules'], records, dict(inverted), book['latest'],
-                lookup_tariff_release(book, book['head'])['rules'])
+                lookup_tariff_release(book, book['head'])['rules'], tuple(pending_trial_keys(book)))
